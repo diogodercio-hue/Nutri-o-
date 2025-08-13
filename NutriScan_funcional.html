@@ -1,0 +1,327 @@
+
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NutriScan – Scanner e Avaliação</title>
+<style>
+  :root{
+    --bg:#0b1020; --card:#121836; --muted:#a9b4d6; --line:#1d2550; --text:#e8eef8;
+    --green:#1db954; --green2:#87d147; --yellow:#ffd23f; --orange:#ff9f1c; --red:#ff4d4f;
+  }
+  html,body{height:100%}
+  body{margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Arial;
+       background:var(--bg); color:var(--text)}
+  .wrap{max-width:920px; margin:0 auto; padding:18px}
+  .card{background:var(--card); border:1px solid var(--line); border-radius:18px; padding:18px; box-shadow:0 10px 26px rgba(0,0,0,.3); margin:12px 0}
+  h1{font-size:22px; margin:0 0 6px}
+  .muted{color:var(--muted)}
+  .product{display:flex; gap:14px; align-items:center}
+  .product img{width:84px; height:84px; object-fit:cover; border-radius:12px; background:#00000055}
+  .name{font-size:20px; font-weight:800}
+  .scoreBox{display:flex; flex-direction:column; align-items:center; gap:14px; padding-top:8px}
+  .nutri{font-size:80px; font-weight:900; line-height:1; letter-spacing:.02em; margin:0}
+  .nutri.A{color:var(--green)} .nutri.B{color:var(--green2)} .nutri.C{color:var(--yellow)}
+  .nutri.D{color:var(--orange)} .nutri.E{color:var(--red)}
+  .barOuter{width:100%; background:#0e1430; border:1px solid #334; padding:10px; border-radius:999px}
+  .bar{height:22px; border-radius:999px; background:linear-gradient(90deg, var(--red), var(--orange), var(--yellow), var(--green2), var(--green)); position:relative}
+  .percent{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:18px; text-shadow:0 2px 6px rgba(0,0,0,.6)}
+  .opinion{font-size:20px; font-weight:700}
+  .grid{display:grid; gap:10px}
+  @media(min-width:860px){ .grid-2{grid-template-columns: 1fr 1fr} .grid-3{grid-template-columns: repeat(3,1fr)} }
+  label{display:block; font-size:13px; color:var(--muted); margin:8px 0 4px}
+  input,select,button{width:100%; padding:11px 12px; border-radius:12px; border:1px solid #334; background:#0e1430; color:var(--text); font-size:16px}
+  button{background:#1a2358; font-weight:800; cursor:pointer}
+  button:disabled{opacity:.6; cursor:not-allowed}
+  video{width:100%; border-radius:12px; background:black}
+  .flex{display:flex; gap:10px; align-items:center; flex-wrap:wrap}
+  .right{margin-left:auto}
+  .badge{display:inline-block; padding:6px 10px; border-radius:10px; font-weight:700; color:black}
+  .A{background:var(--green)} .B{background:var(--green2)} .C{background:var(--yellow)} .D{background:var(--orange)} .E{background:var(--red)}
+  .hint{font-size:12px; color:var(--muted)}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>📦 NutriScan</h1>
+    <p class="muted">Scanner/consulta de produtos + cálculo Nutri‑Score (A–E) e nota 0–100% com opinião. <br>
+    <b>Nota iPad/iPhone:</b> a câmara só funciona em <b>HTTPS</b>. Localmente (ficheiro), usa o campo de código de barras + cálculo manual.</p>
+
+    <div class="card">
+      <b>1) Ler ou introduzir código de barras</b>
+      <div id="cameraArea">
+        <video id="video" playsinline muted></video>
+        <div class="flex" style="margin-top:8px">
+          <button id="startCam">Iniciar câmara</button>
+          <button id="stopCam">Parar</button>
+          <span id="camStatus" class="muted"></span>
+        </div>
+      </div>
+      <div class="grid grid-2" style="margin-top:10px">
+        <div>
+          <label>Código de barras</label>
+          <input id="barcodeInput" inputmode="numeric" placeholder="Ex.: 5601…">
+        </div>
+        <div style="align-self:end">
+          <button id="fetchOFF">Consultar Open Food Facts</button>
+        </div>
+      </div>
+      <div class="hint" id="httpsHint"></div>
+    </div>
+
+    <div class="card">
+      <b>2) Se não encontrar o produto, calcula manualmente</b>
+      <div class="grid grid-3">
+        <div>
+          <label>Categoria</label>
+          <select id="category">
+            <option value="drink">Bebida</option>
+            <option value="food">Alimento (sólido)</option>
+          </select>
+        </div>
+        <div>
+          <label>Energia (kJ)</label>
+          <input id="energy" type="number" step="0.1" placeholder="Ex.: 216 (52 kcal)">
+          <div class="hint">Se tens kcal: multiplica por 4,184 e coloca em kJ.</div>
+        </div>
+        <div>
+          <label>Açúcares (g)</label>
+          <input id="sugars" type="number" step="0.1" placeholder="Ex.: 10.6">
+        </div>
+      </div>
+      <div class="grid grid-3">
+        <div>
+          <label>Gordura saturada (g)</label>
+          <input id="satfat" type="number" step="0.1" placeholder="Ex.: 0.1">
+        </div>
+        <div>
+          <label>Sódio (mg)</label>
+          <input id="sodium" type="number" step="1" placeholder="Ex.: 5">
+          <div class="hint">Se só tens <b>sal (g)</b>, converte para sódio (mg): <b>sódio = sal × 400</b></div>
+        </div>
+        <div>
+          <label>Fibras (g)</label>
+          <input id="fiber" type="number" step="0.1" placeholder="Ex.: 0.5">
+        </div>
+      </div>
+      <div class="grid grid-3">
+        <div>
+          <label>Proteínas (g)</label>
+          <input id="protein" type="number" step="0.1" placeholder="Ex.: 0.7">
+        </div>
+        <div>
+          <label>% Fruta/Vegetais/Leguminosas/Frutos secos</label>
+          <input id="fvn" type="number" step="1" placeholder="Ex.: 100 (para 100% sumo)">
+        </div>
+        <div style="align-self:end">
+          <button id="calc">Calcular</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="product">
+        <img id="prodImg" alt="Imagem">
+        <div class="name" id="prodName">Resultado</div>
+        <div class="right"><span class="badge" id="gradeBadge">—</span></div>
+      </div>
+      <div class="scoreBox">
+        <div class="nutri" id="nutriLetter">—</div>
+        <div class="barOuter">
+          <div class="bar"><div class="percent" id="percentTxt">—%</div></div>
+        </div>
+        <div class="opinion" id="opinionTxt">Insere dados ou consulta o produto.</div>
+        <div class="muted" id="explain">—</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ZXing for camera scan (only works in secure contexts) -->
+  <script src="https://unpkg.com/@zxing/browser@latest"></script>
+  <script>
+    // ------- Helpers Nutri-Score -------
+    function negEnergyPoints(kj, isDrink){
+      const bins = isDrink ? [0,30,60,90,120,150,180,210,240,270] : [335,670,1005,1340,1675,2010,2345,2680,3015,3350];
+      for(let i=bins.length-1;i>=0;i--) if(kj>bins[i]) return i+1; return 0;
+    }
+    function negSugarsPoints(g, isDrink){
+      const bins = isDrink ? [0,1.5,3,4.5,6,7.5,9,10.5,12,13.5] : [4.5,9,13.5,18,22.5,27,31,36,40,45];
+      for(let i=bins.length-1;i>=0;i--) if(g>bins[i]) return i+1; return 0;
+    }
+    function negSatFatPoints(g){ const b=[1,2,3,4,5,6,7,8,9,10]; for(let i=b.length-1;i>=0;i--) if(g>b[i]) return i+1; return 0; }
+    function negSodiumPoints(mg){ const b=[90,180,270,360,450,540,630,720,810,900]; for(let i=b.length-1;i>=0;i--) if(mg>b[i]) return i+1; return 0; }
+    function posFibrePoints(g){ const b=[0.9,1.9,2.8,3.7,4.7]; for(let i=b.length-1;i>=0;i--) if(g>b[i]) return i+1; return 0; }
+    function posProteinPoints(g){ const b=[1.6,3.2,4.8,6.4,8.0]; for(let i=b.length-1;i>=0;i--) if(g>b[i]) return i+1; return 0; }
+    function posFvnPoints(p){ if(p>80) return 5; if(p>=60) return 2; if(p>=40) return 1; return 0; }
+    function finalGrade(score, isDrink){
+      if(isDrink){ if(score<=1)return'A'; if(score<=5)return'B'; if(score<=9)return'C'; if(score<=13)return'D'; return'E'; }
+      else { if(score<=-1)return'A'; if(score<=2)return'B'; if(score<=10)return'C'; if(score<=18)return'D'; return'E'; }
+    }
+    function mapPercent(grade){ return grade==='A'?95:grade==='B'?82:grade==='C'?67:grade==='D'?52:35; }
+    function summarize(pct){
+      if(pct>=90) return "🟢 Excelente — ótima escolha";
+      if(pct>=75) return "🟢 Bom — opção saudável";
+      if(pct>=50) return "🟡 Moderado — atenção à quantidade";
+      return "🔴 Não recomendado — consumo ocasional";
+    }
+    function renderResult(name, grade, pct, explain, imgUrl){
+      const letterEl = document.getElementById('nutriLetter');
+      const percentEl = document.getElementById('percentTxt');
+      const opinionEl = document.getElementById('opinionTxt');
+      const subEl = document.getElementById('explain');
+      const badge = document.getElementById('gradeBadge');
+      const prodName = document.getElementById('prodName');
+      const prodImg = document.getElementById('prodImg');
+
+      prodName.textContent = name || "Produto";
+      prodImg.src = imgUrl || 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="100%" height="100%" fill="#0e1430"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="#9ecbff" font-family="Arial" font-size="18">Imagem do produto</text></svg>`);
+
+      letterEl.textContent = grade;
+      letterEl.classList.remove('A','B','C','D','E'); letterEl.classList.add(grade);
+
+      badge.textContent = "Nutri‑Score " + grade;
+      badge.className = "badge " + grade;
+
+      percentEl.textContent = pct + "%";
+      opinionEl.textContent = summarize(pct);
+      subEl.textContent = explain || "";
+    }
+
+    function calcFromFields(){
+      const isDrink = document.getElementById('category').value === 'drink';
+      const energy = parseFloat(document.getElementById('energy').value||'0');
+      const sugars = parseFloat(document.getElementById('sugars').value||'0');
+      const satfat = parseFloat(document.getElementById('satfat').value||'0');
+      const sodium = parseFloat(document.getElementById('sodium').value||'0');
+      const fiber = parseFloat(document.getElementById('fiber').value||'0');
+      const protein = parseFloat(document.getElementById('protein').value||'0');
+      const fvn = parseFloat(document.getElementById('fvn').value||'0');
+
+      const nA = negEnergyPoints(energy, isDrink);
+      const nB = negSugarsPoints(sugars, isDrink);
+      const nC = negSatFatPoints(satfat);
+      const nD = negSodiumPoints(sodium);
+      const negatives = nA+nB+nC+nD;
+
+      const proteinAllowed = !(negatives>=11 && fvn<80);
+      const pE = posFvnPoints(fvn);
+      const pF = posFibrePoints(fiber);
+      const pG = proteinAllowed ? posProteinPoints(protein) : 0;
+      const positives = pE+pF+pG;
+
+      const score = negatives - positives;
+      const grade = finalGrade(score, isDrink);
+      const pct = mapPercent(grade);
+      const explain = `Negativos: energia ${nA}, açúcares ${nB}, sat. ${nC}, sódio ${nD} = ${negatives}. Positivos: F/V/L ${pE}, fibras ${pF}, proteínas ${proteinAllowed?pG:0} = ${positives}.` + (proteinAllowed? '' : ' (Proteínas ignoradas: negativos ≥ 11 e F/V/L < 80%).');
+
+      renderResult("Cálculo manual", grade, pct, explain);
+    }
+
+    document.getElementById('calc').addEventListener('click', calcFromFields);
+
+    // ------- OFF Lookup -------
+    async function fetchOFF(barcode){
+      const url = `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(barcode)}.json`;
+      const res = await fetch(url);
+      if(!res.ok) throw new Error('Falha na consulta');
+      const data = await res.json();
+      if(!data || data.status !== 1) throw new Error('Produto não encontrado');
+      const p = data.product || {};
+      const name = p.product_name || p.brands || 'Produto';
+      const img = p.image_front_url || '';
+      let grade = (p.nutriscore_grade || '').toUpperCase();
+      if(!grade || !'ABCDE'.includes(grade)){
+        // tentar calcular se tiver nutriments
+        const n = p.nutriments || {};
+        const energyKj = Number(n['energy-kj_100g'] || 0);
+        const sugars = Number(n['sugars_100g'] || 0);
+        const sat = Number(n['saturated-fat_100g'] || 0);
+        const sodium = Number(n['sodium_100g'] || 0);
+        const fiber = Number(n['fiber_100g'] || 0);
+        const prot = Number(n['proteins_100g'] || 0);
+        // supor alimento/bebida pelo campo 'categories' (heurística leve)
+        const isDrink = ((p.categories || '').toLowerCase().includes('beverage') || (p.categories || '').toLowerCase().includes('drink'));
+        const nA = negEnergyPoints(energyKj, isDrink);
+        const nB = negSugarsPoints(sugars, isDrink);
+        const nC = negSatFatPoints(sat);
+        const nD = negSodiumPoints(sodium);
+        const negatives = nA+nB+nC+nD;
+        const pE = 0; // sem % fruta/veg disponível
+        const pF = posFibrePoints(fiber);
+        const proteinAllowed = !(negatives>=11 && 0<80);
+        const pG = proteinAllowed ? posProteinPoints(prot) : 0;
+        const positives = pE+pF+pG;
+        const score = negatives - positives;
+        grade = finalGrade(score, isDrink);
+      }
+      const pct = mapPercent(grade);
+      renderResult(name, grade, pct, "Dados via Open Food Facts", img);
+    }
+
+    document.getElementById('fetchOFF').addEventListener('click', async () => {
+      const code = (document.getElementById('barcodeInput').value || '').trim();
+      if(!code){ alert('Insere um código de barras.'); return; }
+      try{
+        await fetchOFF(code);
+      }catch(e){
+        renderResult("Produto não encontrado", 'E', 35, 'Não encontrado no OFF. Usa o cálculo manual abaixo.');
+      }
+    });
+
+    // ------- Camera Scan (HTTPS only) -------
+    const isSecure = window.isSecureContext;
+    const httpsHint = document.getElementById('httpsHint');
+    const camArea = document.getElementById('cameraArea');
+    if(!isSecure){
+      httpsHint.innerHTML = '⚠️ Em iPad/iPhone, a câmara só funciona se esta página estiver em <b>HTTPS</b>. Localmente, use o campo de código de barras e o cálculo manual.';
+    }
+
+    let codeReader = null;
+    let videoStream = null;
+
+    async function startCamera(){
+      if(!isSecure){ alert('Para usar a câmara no iPad/iPhone, abra este arquivo hospedado em HTTPS.'); return; }
+      try{
+        const { BrowserMultiFormatReader } = ZXingBrowser;
+        codeReader = new BrowserMultiFormatReader();
+        const video = document.getElementById('video');
+        document.getElementById('camStatus').textContent = 'A iniciar...';
+        const previews = await codeReader.listVideoInputDevices();
+        const deviceId = previews.length ? previews[0].deviceId : undefined;
+        await codeReader.decodeFromVideoDevice(deviceId, video, (result, err) => {
+          if(result){
+            const code = result.getText();
+            document.getElementById('barcodeInput').value = code;
+            document.getElementById('camStatus').textContent = 'Código: ' + code;
+            // opcional: parar após primeiro
+            stopCamera();
+            // buscar OFF
+            document.getElementById('fetchOFF').click();
+          }
+        });
+        document.getElementById('camStatus').textContent = 'Câmara ativa. Aponte para o código de barras.';
+      }catch(e){
+        document.getElementById('camStatus').textContent = 'Falha ao iniciar a câmara.';
+      }
+    }
+    async function stopCamera(){
+      try{
+        const video = document.getElementById('video');
+        if(video && video.srcObject){
+          const tracks = video.srcObject.getTracks();
+          tracks.forEach(t => t.stop());
+          video.srcObject = null;
+        }
+        if(codeReader){ codeReader.reset(); codeReader = null; }
+        document.getElementById('camStatus').textContent = 'Câmara parada.';
+      }catch(e){}
+    }
+    document.getElementById('startCam').addEventListener('click', startCamera);
+    document.getElementById('stopCam').addEventListener('click', stopCamera);
+
+    // Placeholder product image
+    document.getElementById('prodImg').src = 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="100%" height="100%" fill="#0e1430"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="#9ecbff" font-family="Arial" font-size="18">Imagem do produto</text></svg>`);
+  </script>
+</body>
+</html>
